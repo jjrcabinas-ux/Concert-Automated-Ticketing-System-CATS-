@@ -2,4 +2,7 @@ node_modules
 data
 .env
 .git
+.github
 .claude
+test
+*.md
