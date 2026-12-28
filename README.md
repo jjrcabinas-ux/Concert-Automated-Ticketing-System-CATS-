@@ -1,8 +1,10 @@
-# Barangay Concert Tickets
+# Concert Automated Ticketing System (CATS)
 
-Online ticket selling for barangay concerts — from the resident's purchase to the financial report.
+Ticket selling for a community or church concert, from the buyer's order to the signed financial report. Buyers use their phones, volunteers sell at the door and scan at the gate, and the report is worked out from the actual transactions.
 
-## Run it
+## Run it on your computer
+
+You need [Node.js](https://nodejs.org) 22.13 or newer.
 
 ```bash
 npm install
@@ -12,51 +14,90 @@ npm install
 npm start
 ```
 
-- Residents: http://localhost:3000
-- Admin: http://localhost:3000/admin — login is in `data/admin-credentials.txt` (created on first run)
+- Buyers: http://localhost:3000
+- Staff: http://localhost:3000/admin. The first login is in `data/admin-credentials.txt`, created the first time you start it.
 
-## What is automated
+The dashboard then shows a short checklist: name your site, fill in the concert, set the prices, choose how buyers can pay, add your staff, open ticket sales.
 
-| Step | How it works |
+To put it online, follow [HOSTING.md](HOSTING.md).
+
+## What it does
+
+| Part | How it works |
 |---|---|
-| Selling | Residents pick tickets, enter name / mobile / purok, and pay online or reserve to pay cash at the Barangay Hall. |
-| Stock | Availability is live. Unpaid orders hold tickets and are released automatically (20 min online, 48 h cash). Overselling is blocked. |
-| Tickets | On payment, one QR e-ticket per seat is issued instantly on the order page. "Find my tickets" recovers it by order no. + mobile. |
-| Cash | Treasurer clicks **Receive cash** on the order; the system records who received it. |
-| Gate | Staff scan the QR (or type the code). Each ticket admits once; reuse and refunded tickets are rejected. |
-| Finance | Income statement, sales by type, collections by method, payment fees, cash to remit per staff, daily sales and attendance — always computed from the transactions. Print/PDF and CSV export. |
+| **Buying online** | Buyers pick tickets, enter a name and mobile number, and pay. Seats are held while they pay (20 minutes online, 48 hours for cash or transfer) and go back on sale by themselves. Overselling is blocked. |
+| **Ways to pay** | Online with PayMongo, GCash or bank transfer that finance checks, or reserve online and pay cash. Turn each one on or off under **Set up, Settings**. |
+| **Tickets** | One QR ticket per seat, ready as soon as the payment is confirmed. "Find my tickets" brings them back by order number and mobile number. |
+| **Door sales** | Cashiers sell walk-ins on a phone. The screen shows the change to give. Complimentary tickets need a reason and count as ₱0. |
+| **Gate** | Scans with the phone's camera. Each ticket admits one person once. It keeps working without internet and sends the scans later. |
+| **Money** | Donations and sponsors, expenses with approval, a budget, and cash counts per cashier by bill and coin. |
+| **Report** | Income statement with cross-checks, for printing and signing, or as an Excel workbook whose totals are live formulas. Closing the books locks every figure. |
+| **Records** | The activity log shows who did what and when. Nobody can edit or delete its entries. |
+
+## Who can do what
+
+Give each volunteer their own login under **Set up, Staff**. The person who takes the money is not the person who confirms it.
+
+| Role | Can do |
+|---|---|
+| **Admin** | Everything: set-up, staff, approvals, refunds, closing the books |
+| **Finance** | Checks transfers, records income and expenses, receives counted cash, sees the report |
+| **Cashier** | Sells tickets, receives cash for reservations, counts own cash |
+| **Gate** | Scans tickets |
+
+Each role has a one-page guide in the site itself: tap your name, then **How to use this**. Admins can print all four.
+
+## Moving from the earlier version
+
+Start the new version with the same `data` folder (or the same Railway volume). It upgrades the records by itself and first saves a copy in `data/backups`. Old orders, printed QR codes and logins keep working. Every existing login becomes an admin, so check **Set up, Staff** afterwards.
 
 ## Online payments (PayMongo)
 
-Without keys the site shows a demo payment screen. To collect real GCash / Maya payments:
+Without keys, your own computer shows a pretend payment button for practice. It never appears on the hosted site.
 
-1. Create a PayMongo account and get your **secret key** (Dashboard → Developers → API keys). Use the test key first (`sk_test_...`).
-2. Copy `.env.example` to `.env` and fill in `PAYMONGO_SECRET_KEY` and `PUBLIC_URL` (the site's public https address).
-3. Run `npm run setup-webhook` once — it registers the payment notification with PayMongo and saves the signing secret to `.env`.
-4. Restart the site. The admin dashboard shows whether PayMongo is in test or live mode.
-5. When test payments work, replace the key with the live one (`sk_live_...`) and run step 3 again.
+1. Get your **secret key** from PayMongo (Dashboard, Developers, API keys). Start with the test key, `sk_test_...`.
+2. Copy `.env.example` to `.env`. Fill in `PAYMONGO_SECRET_KEY` and `PUBLIC_URL` (the site's public https address).
+3. Run `npm run setup-webhook` once. It tells PayMongo where to send payment notices and saves the signing secret in `.env`.
+4. Restart the site. The dashboard says when PayMongo is in test mode.
+5. When test payments work, replace the key with the live one, `sk_live_...`, and run step 3 again.
 
-How it behaves:
+What happens in the difficult cases:
 
-- The resident is sent to PayMongo's checkout page. Tickets are issued when PayMongo confirms payment (by webhook, and re-checked when the resident returns or opens their order).
-- PayMongo's fee on each payment is recorded and shown as an expense line in the financial report.
-- **Refund** on an online order sends the money back through PayMongo.
-- A payment that arrives after the hold expired is honoured if seats are still free, otherwise refunded automatically.
+- **The notice from PayMongo doesn't arrive.** The site also asks PayMongo directly: when the buyer comes back, when they open their order, and before it releases the seats.
+- **The payment arrives after the hold ended.** The buyer still gets tickets if seats are free. Otherwise the money goes back automatically.
+- **The order was paid twice.** The extra payment goes back automatically.
+- **The amount is wrong.** No ticket goes out, and the order appears under **Needs attention** on the dashboard.
+- **Refund on an online order.** The tickets stop working first, then PayMongo sends the money back. If PayMongo doesn't answer, or the site restarts at that moment, the order appears under **Needs attention** so someone can check.
+
+## Backups
+
+- **Set up, Settings, Download backup** gives you one file with everything. Keep it outside the website, because it holds buyers' personal details.
+- The site also saves a daily copy in `data/backups` and keeps them for up to a week. They are on the same disk, so they don't replace the download.
+- To restore, stop the site, replace `data/tickets.db` with the backup file (renamed to `tickets.db`), delete `tickets.db-wal` and `tickets.db-shm` if they exist, and start again.
+- Don't copy `tickets.db` while the site is running. The newest orders are not in that file yet.
+
+## Tests
+
+```bash
+npm test
+```
+
+The tests start the real site on an empty temporary database, with a stand-in for PayMongo, and buy, refund, scan and count through it. GitHub runs them on every push.
 
 ## Files
 
-- `server.js` — pages and routes
-- `db.js` — database and business rules
-- `paymongo.js`, `setup-webhook.js` — PayMongo integration
-- `views.js`, `public/style.css` — layout
-- `Dockerfile`, `HOSTING.md` — hosting
-- `data/tickets.db` — all records (back this file up)
+| Where | What |
+|---|---|
+| `server.js` | Starts the site; rules that apply to every page |
+| `lib/` | The business rules: orders, gate, money, cash counts, report, staff, database |
+| `routes/` | The pages: buyers, payments, sales, gate, money, report, set-up |
+| `views/` | Page frame, charts and icons |
+| `public/` | Styles and the scripts that run on the phone |
+| `test/` | Automated tests |
+| `data/` | All records. Never put this folder on GitHub |
 
-## Putting it online
+## Before you sell real tickets
 
-See [HOSTING.md](HOSTING.md) for step-by-step hosting on Railway (or any Docker host with a persistent volume).
-
-## Before going live
-
-- The PayMongo integration was tested against a local stand-in for their API, not yet with a real account — run a few test-mode payments first.
-- Back up `data/tickets.db` regularly.
+- PayMongo and the e-ticket emails were tested against stand-ins, not real accounts. Make a few test-mode payments and one refund first.
+- Try the gate scanner on the phones you will really use, in the light you will have.
+- Read the privacy notice under **Set up, Settings**, and have whoever handles legal matters for you check it.
